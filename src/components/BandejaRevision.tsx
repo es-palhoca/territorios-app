@@ -1,11 +1,10 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { useDatabase } from '../context/DatabaseContext';
-import { MapPin, Globe, CalendarX2, Check, X, Trash2, ExternalLink, KeyRound } from 'lucide-react';
-import { format } from 'date-fns';
+import { Globe, Check, X, Trash2, KeyRound } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 export default function BandejaRevision() {
-  const { db, approveGPS, rejectGPS, updateEndereco, removeEndereco } = useDatabase();
+  const { db, updateEndereco, removeEndereco } = useDatabase();
 
   const [resetRequests, setResetRequests] = useState<any[]>([]);
   const [discardDetails, setDiscardDetails] = useState<Record<string, { user: string, date: string }>>({});
@@ -65,12 +64,7 @@ export default function BandejaRevision() {
 
   const todasLasDirecciones = db.bairros.flatMap(b => b.territorios.flatMap(t => t.enderecos.map(e => ({ ...e, territorioName: t.name, bairroName: b.name }))));
 
-  const gpsPendientes = todasLasDirecciones.filter(e => e.gps_status === 'PENDING');
   const estadosCriticos = todasLasDirecciones.filter(e => e.status === 'NO_EXTRANJERO');
-
-  const openMap = (lat: number, lng: number) => {
-    window.open(`https://www.google.com/maps?q=${lat},${lng}`, '_blank');
-  };
 
   return (
     <div className="flex-1 w-full h-full overflow-y-auto p-4 md:p-8 animate-in fade-in">
@@ -108,54 +102,6 @@ export default function BandejaRevision() {
                     className="flex-1 md:flex-none text-xs bg-bg border border-error/30 text-error hover:bg-error/10 py-2 px-3 rounded-lg flex items-center justify-center gap-1 transition-colors"
                   >
                     <X size={14} /> Rechazar
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* GPS PENDIENTES */}
-      <section>
-        <h2 className="text-lg font-bold text-text-main mb-4 flex items-center gap-2">
-          <MapPin className="text-primary" /> GPS Pendientes de Aprobación ({gpsPendientes.length})
-        </h2>
-        {gpsPendientes.length === 0 ? (
-          <p className="text-sm text-text-dim">No hay ubicaciones GPS pendientes de revisión.</p>
-        ) : (
-          <div className="space-y-3">
-            {gpsPendientes.map(end => (
-              <div key={end.id} className="bg-surface border border-border rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                  <div className="text-xs text-text-dim uppercase font-bold mb-1">{end.bairroName} - Territorio {end.territorioName}</div>
-                  <h3 className="font-bold text-text-main">{end.street} {end.number}</h3>
-                  <div className="text-sm text-text-dim mt-1">
-                    Lat: {end.lat?.toFixed(5)}, Lng: {end.lng?.toFixed(5)}
-                  </div>
-                </div>
-                <div className="flex gap-2 flex-wrap md:flex-nowrap">
-                  <button 
-                    onClick={() => openMap(end.lat!, end.lng!)}
-                    className="flex-1 md:flex-none text-xs bg-bg border border-border hover:bg-surface-accent text-text-main py-2 px-3 rounded-lg flex items-center justify-center gap-1 transition-colors"
-                  >
-                    <ExternalLink size={14} /> Ver en Mapa
-                  </button>
-                  <button 
-                    onClick={() => approveGPS(end.id)}
-                    className="flex-1 md:flex-none text-xs bg-whatsapp hover:bg-whatsapp/90 text-white py-2 px-3 rounded-lg flex items-center justify-center gap-1 transition-colors font-bold shadow-md"
-                  >
-                    <Check size={14} /> Aprobar
-                  </button>
-                  <button 
-                    onClick={() => {
-                      if (confirm('¿Seguro que deseas descartar esta captura GPS? El publicador deberá capturarla de nuevo.')) {
-                        rejectGPS(end.id);
-                      }
-                    }}
-                    className="flex-1 md:flex-none text-xs bg-bg border border-error/30 text-error hover:bg-error/10 py-2 px-3 rounded-lg flex items-center justify-center gap-1 transition-colors"
-                  >
-                    <X size={14} /> Descartar
                   </button>
                 </div>
               </div>

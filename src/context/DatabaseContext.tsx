@@ -19,7 +19,7 @@ interface DatabaseContextType {
   addTerritorio: (bairroId: string, name: string) => Territorio | null;
   updateTerritorio: (id: string, name: string, lastAssignedDate?: string) => void;
   removeTerritorio: (id: string) => void;
-  addEndereco: (territorioId: string, street: string, number: string, observations?: string, status?: string, statusComment?: string, statusDate?: string) => Endereco;
+  addEndereco: (territorioId: string, street: string, number: string, observations?: string, status?: string, statusComment?: string, statusDate?: string, mapsUrl?: string) => Endereco;
   updateEndereco: (id: string, street: string, number: string, observations?: string, status?: string, statusComment?: string, statusDate?: string) => void;
   removeEndereco: (id: string) => void;
   resetTerritorioStatuses: (territorioId: string) => void;
@@ -37,6 +37,7 @@ interface DatabaseContextType {
   undo: (id: string) => void;
   splitLargeTerritories: () => void;
   saveGPS: (id: string, lat: number, lng: number) => void;
+  saveMapsUrl: (id: string, mapsUrl?: string) => void;
   approveGPS: (id: string) => void;
   rejectGPS: (id: string) => void;
   moveTerritorioToBairro: (territorioId: string, newBairroId: string) => void;
@@ -106,7 +107,8 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           statusDate: e.status_date || undefined,
           lat: e.lat || undefined,
           lng: e.lng || undefined,
-          gps_status: e.gps_status || undefined
+          gps_status: e.gps_status || undefined,
+          mapsUrl: e.maps_url || undefined
         }))
       }))
     }));
@@ -165,9 +167,9 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     supabase.from('territorios').delete().eq('id', id).then();
   };
 
-  const addEndereco = (territorioId: string, street: string, number: string, observations?: string, status?: string, statusComment?: string, statusDate?: string) => {
+  const addEndereco = (territorioId: string, street: string, number: string, observations?: string, status?: string, statusComment?: string, statusDate?: string, mapsUrl?: string) => {
     const id = uuidv4();
-    const newEndereco: Endereco = { id, street, number, observations, status, statusComment, statusDate };
+    const newEndereco: Endereco = { id, street, number, observations, status, statusComment, statusDate, mapsUrl };
     setDb(prev => ({
       ...prev,
       bairros: prev.bairros.map(b => ({
@@ -183,7 +185,8 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       observations: observations || null, 
       status: status || null, 
       status_comment: statusComment || null, 
-      status_date: statusDate || null
+      status_date: statusDate || null,
+      maps_url: mapsUrl || null
     }).then();
     
     return newEndereco;
@@ -207,6 +210,18 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       status_comment: statusComment || null, 
       status_date: statusDate || null
     }).eq('id', id).then();
+  };
+
+  const saveMapsUrl = (id: string, mapsUrl?: string) => {
+    setDb(prev => ({
+      ...prev,
+      bairros: prev.bairros.map(b => ({
+        ...b, territorios: b.territorios.map(t => ({
+          ...t, enderecos: t.enderecos.map(e => e.id === id ? { ...e, mapsUrl: mapsUrl || undefined } : e)
+        }))
+      }))
+    }));
+    supabase.from('enderecos').update({ maps_url: mapsUrl || null }).eq('id', id).then();
   };
 
   const saveGPS = (id: string, lat: number, lng: number) => {
@@ -360,7 +375,7 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   return (
     <DatabaseContext.Provider value={{
-      db, setDb, addBairro, updateBairro, removeBairro, addTerritorio, updateTerritorio, removeTerritorio, addEndereco, updateEndereco, removeEndereco, resetTerritorioStatuses, markTerritorioAssigned, exportDb, importDb, mergeBulkData, updateSettings, clearDatabase, moveTerritorio, importState, startBulkImport, getDb, history, undo, splitLargeTerritories, saveGPS, approveGPS, rejectGPS, moveTerritorioToBairro, moveEnderecoToTerritorio
+      db, setDb, addBairro, updateBairro, removeBairro, addTerritorio, updateTerritorio, removeTerritorio, addEndereco, updateEndereco, removeEndereco, resetTerritorioStatuses, markTerritorioAssigned, exportDb, importDb, mergeBulkData, updateSettings, clearDatabase, moveTerritorio, importState, startBulkImport, getDb, history, undo, splitLargeTerritories, saveGPS, saveMapsUrl, approveGPS, rejectGPS, moveTerritorioToBairro, moveEnderecoToTerritorio
     }}>
       {children}
     </DatabaseContext.Provider>

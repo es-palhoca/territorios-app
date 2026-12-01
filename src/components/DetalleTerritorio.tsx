@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { useDatabase } from '../context/DatabaseContext';
 import { useAuth } from '../context/AuthContext';
-import { Clock, ChevronLeft, MapPin, Check, X, AlertCircle, MessageSquare, Send, Plus, Globe, CalendarX2, Edit2, Trash2 } from 'lucide-react';
+import { Clock, ChevronLeft, MapPin, Check, X, AlertCircle, MessageSquare, Send, Plus, Globe, CalendarX2, Edit2, Trash2, ExternalLink, Link2 } from 'lucide-react';
 import { format, addDays, differenceInDays } from 'date-fns';
 import { Endereco } from '../types';
 
@@ -24,9 +24,21 @@ interface DetalleTerritorioProps {
   onReturn?: (asignacionId: string) => void;
 }
 
+function normalizeMapsUrl(raw?: string): string | undefined {
+  if (!raw || !raw.trim()) return undefined;
+  const trimmed = raw.trim();
+  const urlMatch = trimmed.match(/https?:\/\/\S+/i);
+  if (urlMatch) return urlMatch[0];
+  if (/^(maps\.app\.goo\.gl|goo\.gl|www\.google\.|google\.)/i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return trimmed;
+}
+
 export default function DetalleTerritorio({ territorioId, onClose, isManager, asignacionId, onReturn }: DetalleTerritorioProps) {
-  const { db, updateEndereco, addEndereco, removeEndereco, saveGPS, moveEnderecoToTerritorio, updateTerritorio, moveTerritorioToBairro } = useDatabase();
-  const { user } = useAuth();
+  const { db, updateEndereco, addEndereco, removeEndereco, saveMapsUrl, moveEnderecoToTerritorio, updateTerritorio, moveTerritorioToBairro } = useDatabase();
+  const { user, profile } = useAuth();
+  const isAdmin = profile?.role === 'ADMIN' || isManager;
   
   const [visitas, setVisitas] = useState<Record<string, Visita[]>>({});
   const [noteInputs, setNoteInputs] = useState<Record<string, string>>({});
@@ -45,6 +57,7 @@ export default function DetalleTerritorio({ territorioId, onClose, isManager, as
   const [newStreet, setNewStreet] = useState('');
   const [newNumber, setNewNumber] = useState('');
   const [newObservations, setNewObservations] = useState('');
+  const [newMapsUrl, setNewMapsUrl] = useState('');
 
   // Editar Dirección
   const [showEditModal, setShowEditModal] = useState(false);
@@ -52,8 +65,13 @@ export default function DetalleTerritorio({ territorioId, onClose, isManager, as
   const [editStreet, setEditStreet] = useState('');
   const [editNumber, setEditNumber] = useState('');
   const [editObservations, setEditObservations] = useState('');
+  const [editMapsUrl, setEditMapsUrl] = useState('');
   const [editBairroId, setEditBairroId] = useState('');
   const [editTerritorioId, setEditTerritorioId] = useState('');
+
+  // Modal rápido de Link de Google Maps (Solo Admin)
+  const [mapsModalTarget, setMapsModalTarget] = useState<{ id: string; label: string } | null>(null);
+  const [mapsModalInput, setMapsModalInput] = useState('');
 
   // Editar Territorio
   const [showEditTerritorioModal, setShowEditTerritorioModal] = useState(false);
@@ -152,42 +170,27 @@ export default function DetalleTerritorio({ territorioId, onClose, isManager, as
 
   const handleAddAddress = () => {
     if (!newStreet.trim() || !territorioId) return;
-    addEndereco(territorioId, newStreet.trim(), newNumber.trim() || 'S/N', newObservations.trim() || undefined);
+    const cleanUrl = isAdmin ? normalizeMapsUrl(newMapsUrl) : undefined;
+    addEndereco(territorioId, newStreet.trim(), newNumber.trim() || 'S/N', newObservations.trim() || undefined, undefined, undefined, undefined, cleanUrl);
     setNewStreet('');
     setNewNumber('');
     setNewObservations('');
+    setNewMapsUrl('');
     setShowAddModal(false);
   };
 
-  const [capturingGpsId, setCapturingGpsId] = useState<string | null>(null);
+  const openMapsModal = (end: Endereco) => {
+    const currentHref = end.mapsUrl || (end.lat && end.lng ? `https://www.google.com/maps?q=${end.lat},${end.lng}` : '');
+    setMapsModalTarget({ id: end.id, label: `${end.street} ${end.number}` });
+    setMapsModalInput(currentHref);
+  };
 
-  const captureGPS = (id: string) => {
-    setCapturingGpsId(id);
-    if (!navigator.geolocation) {
-      alert("Tu navegador no soporta captura de GPS.");
-      setCapturingGpsId(null);
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const { latitude, longitude } = position.coords;
-        saveGPS(id, latitude, longitude);
-        setCapturingGpsId(null);
-        alert("¡Ubicación capturada con éxito! Enviada a revisión.");
-      },
-      (error) => {
-        console.error(error);
-        let mensaje = "Error desconocido al obtener la ubicación.";
-        if (error.code === 1) mensaje = "Permiso denegado. Debes permitir que el navegador acceda a tu ubicación.";
-        if (error.code === 2) mensaje = "Ubicación no disponible. Por favor, asegúrate de que el GPS de tu celular esté ENCENDIDO.";
-        if (error.code === 3) mensaje = "Tiempo de espera agotado. Intenta nuevamente al aire libre.";
-        
-        alert("No se pudo capturar: " + mensaje);
-        setCapturingGpsId(null);
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-    );
+  const handleSaveMapsModal = () => {
+    if (!mapsModalTarget) return;
+    const cleanUrl = normalizeMapsUrl(mapsModalInput);
+    saveMapsUrl(mapsModalTarget.id, cleanUrl);
+    setMapsModalTarget(null);
+    setMapsModalInput('');
   };
 
   const openEditModal = (end: Endereco) => {
@@ -195,6 +198,7 @@ export default function DetalleTerritorio({ territorioId, onClose, isManager, as
     setEditStreet(end.street);
     setEditNumber(end.number);
     setEditObservations(end.observations || '');
+    setEditMapsUrl(end.mapsUrl || (end.lat && end.lng ? `https://www.google.com/maps?q=${end.lat},${end.lng}` : ''));
     setEditBairroId(bairroId);
     setEditTerritorioId(territorio.id);
     setShowEditModal(true);
@@ -205,6 +209,7 @@ export default function DetalleTerritorio({ territorioId, onClose, isManager, as
     const end = territorio.enderecos.find((e: any) => e.id === editId);
     if (end) {
       updateEndereco(editId, editStreet, editNumber, editObservations, end.status, end.statusComment, end.statusDate);
+      saveMapsUrl(editId, normalizeMapsUrl(editMapsUrl));
       if (editTerritorioId && editTerritorioId !== territorio.id) {
         moveEnderecoToTerritorio(editId, editTerritorioId);
       }
@@ -359,27 +364,32 @@ export default function DetalleTerritorio({ territorioId, onClose, isManager, as
                             : `Período de 90 días cumplido. Ya se puede visitar.`}
                         </div>
                       )}
-                      <div className="flex flex-wrap gap-2 mt-2">
-                          {!end.lat && (
-                            <button 
-                              onClick={() => captureGPS(end.id)} 
-                              disabled={capturingGpsId === end.id}
-                              className="text-[10px] bg-primary/10 text-primary px-2 py-1 rounded border border-primary/20 flex items-center gap-1 hover:bg-primary/20 transition-colors disabled:opacity-50"
-                            >
-                              <MapPin size={12} /> {capturingGpsId === end.id ? 'Capturando...' : 'Capturar GPS'}
-                            </button>
-                          )}
-                          {end.gps_status === 'PENDING' && (
-                            <span className="text-[10px] bg-warning/10 text-warning px-2 py-1 rounded border border-warning/20 flex items-center gap-1">
-                              <MapPin size={12} /> GPS en revisión
-                            </span>
-                          )}
-                          {end.gps_status === 'VERIFIED' && (
-                            <span className="text-[10px] bg-whatsapp/10 text-whatsapp px-2 py-1 rounded border border-whatsapp/20 flex items-center gap-1">
-                              <MapPin size={12} /> GPS Aprobado
-                            </span>
-                          )}
-                        </div>
+                      {(() => {
+                        const mapsHref = end.mapsUrl || (end.lat && end.lng ? `https://www.google.com/maps?q=${end.lat},${end.lng}` : undefined);
+                        if (!mapsHref && !isAdmin) return null;
+                        return (
+                          <div className="flex flex-wrap gap-2 mt-2">
+                            {mapsHref && (
+                              <a
+                                href={mapsHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[11px] bg-primary/10 text-primary px-2.5 py-1 rounded-md border border-primary/20 inline-flex items-center gap-1 hover:bg-primary/20 transition-colors font-semibold"
+                              >
+                                <ExternalLink size={12} /> Ver en Google Maps
+                              </a>
+                            )}
+                            {isAdmin && (
+                              <button
+                                onClick={() => openMapsModal(end)}
+                                className="text-[11px] bg-surface-accent hover:bg-border text-text-dim hover:text-text-main px-2.5 py-1 rounded-md border border-border inline-flex items-center gap-1 transition-colors font-medium"
+                              >
+                                <Link2 size={12} /> {mapsHref ? 'Editar link Maps' : '+ Link de Maps'}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
 
@@ -588,6 +598,18 @@ export default function DetalleTerritorio({ territorioId, onClose, isManager, as
                   rows={2}
                 />
               </div>
+              {isAdmin && (
+                <div>
+                  <label className="block text-xs font-medium text-text-dim mb-1">Enlace de Google Maps (Opcional)</label>
+                  <input 
+                    type="url" 
+                    value={newMapsUrl}
+                    onChange={(e) => setNewMapsUrl(e.target.value)}
+                    className="w-full bg-bg border border-border rounded-lg px-3 py-2 text-sm text-text-main focus:border-primary focus:outline-none"
+                    placeholder="https://maps.app.goo.gl/..."
+                  />
+                </div>
+              )}
               <button 
                 onClick={handleAddAddress}
                 disabled={!newStreet.trim()}
@@ -666,6 +688,16 @@ export default function DetalleTerritorio({ territorioId, onClose, isManager, as
                   rows={2}
                 />
               </div>
+              <div>
+                <label className="block text-xs font-medium text-text-dim mb-1">Enlace de Google Maps (URL)</label>
+                <input 
+                  type="url" 
+                  value={editMapsUrl}
+                  onChange={(e) => setEditMapsUrl(e.target.value)}
+                  className="w-full bg-bg border border-border rounded-lg px-3 py-2 text-sm text-text-main focus:border-primary focus:outline-none"
+                  placeholder="https://maps.app.goo.gl/..."
+                />
+              </div>
               <button 
                 onClick={handleEditAddress}
                 disabled={!editStreet.trim()}
@@ -673,6 +705,53 @@ export default function DetalleTerritorio({ territorioId, onClose, isManager, as
               >
                 Guardar Cambios
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Rápido para Link de Google Maps (Solo Admin) */}
+      {mapsModalTarget && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+          <div className="bg-surface border border-border rounded-2xl w-full max-w-sm overflow-hidden shadow-xl animate-in zoom-in-95">
+            <div className="p-4 border-b border-border flex justify-between items-center">
+              <h3 className="font-bold text-lg flex items-center gap-2">
+                <Link2 size={18} className="text-primary" /> Enlace de Google Maps
+              </h3>
+              <button onClick={() => setMapsModalTarget(null)} className="text-text-dim hover:text-text-main"><X size={20}/></button>
+            </div>
+            <div className="p-4 space-y-4">
+              <p className="text-xs text-text-dim">
+                Pega el enlace compartido de Google Maps para <strong className="text-text-main">{mapsModalTarget.label}</strong>:
+              </p>
+              <div>
+                <input 
+                  autoFocus
+                  type="url" 
+                  value={mapsModalInput}
+                  onChange={(e) => setMapsModalInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleSaveMapsModal()}
+                  className="w-full bg-bg border border-border rounded-lg px-3 py-2 text-sm text-text-main focus:border-primary focus:outline-none"
+                  placeholder="https://maps.app.goo.gl/..."
+                />
+                <p className="text-[11px] text-text-dim mt-1.5">
+                  Deja el campo vacío y guarda si deseas eliminar el enlace actual.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button 
+                  onClick={() => setMapsModalTarget(null)}
+                  className="flex-1 bg-surface-accent hover:bg-bg border border-border text-text-main font-medium py-2 rounded-lg transition-colors text-sm"
+                >
+                  Cancelar
+                </button>
+                <button 
+                  onClick={handleSaveMapsModal}
+                  className="flex-1 bg-primary hover:bg-primary-hover text-white font-medium py-2 rounded-lg transition-colors text-sm"
+                >
+                  Guardar Enlace
+                </button>
+              </div>
             </div>
           </div>
         </div>

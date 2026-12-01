@@ -9,6 +9,7 @@
   lat?: number;
   lng?: number;
   gps_status?: 'PENDING' | 'VERIFIED';
+  mapsUrl?: string;
 }
 
 export interface Territorio {
