@@ -15,7 +15,7 @@ interface Asignacion {
 }
 
 export default function MisAsignaciones() {
-  const { db } = useDatabase();
+  const { db, resetTerritorioStatuses } = useDatabase();
   const { user } = useAuth();
   
   const [asignaciones, setAsignaciones] = useState<Asignacion[]>([]);
@@ -48,11 +48,16 @@ export default function MisAsignaciones() {
   const handleReturn = async (asignacionId: string) => {
     if (!confirm('¿Estás seguro de que quieres devolver este territorio? Ya no podrás editarlo.')) return;
     
+    const targetAsignacion = asignaciones.find(a => a.id === asignacionId);
+
     const { error } = await supabase.from('asignaciones')
       .update({ status: 'DEVUELTO', returned_at: new Date().toISOString() })
       .eq('id', asignacionId);
 
     if (!error) {
+      if (targetAsignacion) {
+        resetTerritorioStatuses(targetAsignacion.territorio_id);
+      }
       await fetchMisAsignaciones();
       setActiveTerritoryId(null);
     } else {

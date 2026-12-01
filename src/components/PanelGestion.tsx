@@ -15,7 +15,7 @@ interface Asignacion {
 }
 
 export default function PanelGestion() {
-  const { db, addTerritorio, addBairro, resetTerritorioStatuses } = useDatabase();
+  const { db, addTerritorio, addBairro, resetTerritorioStatuses, markTerritorioAssigned } = useDatabase();
   const { profile } = useAuth();
   const isAdmin = profile?.role === 'ADMIN';
   const [searchTerm, setSearchTerm] = useState('');
@@ -68,9 +68,9 @@ export default function PanelGestion() {
     });
 
     if (!error) {
-      // Actualizar la fecha de ultima asignación en el territorio
-      const d = new Date().toISOString();
-      await supabase.from('territorios').update({ last_assigned_date: d }).eq('id', territorioId);
+      // Limpiar posibles estados temporales residuales y actualizar fecha de última asignación
+      resetTerritorioStatuses(territorioId);
+      markTerritorioAssigned(territorioId);
       
       // Recargar asignaciones para actualizar UI
       await fetchRelationalData();
@@ -182,7 +182,7 @@ export default function PanelGestion() {
         <div>
           <h1 className="text-2xl font-bold text-text-main flex items-center gap-2">
             <Map size={24} className="text-primary" />
-            GestiÃ³n de Territorios
+            Gestión de Territorios
           </h1>
           <p className="text-text-dim text-sm mt-1 mb-3">
             Asigna territorios a los publicadores, registra devoluciones o explora su contenido.
@@ -203,7 +203,7 @@ export default function PanelGestion() {
               <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-dim" />
               <input 
                 type="text" 
-                placeholder="Buscar por barrio o nÃºmero..." 
+                placeholder="Buscar por barrio o número..." 
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
                 className="w-full sm:w-72 bg-surface border border-border rounded-lg pl-10 pr-4 py-2.5 text-sm text-text-main focus:border-primary focus:outline-none transition-colors"
@@ -330,11 +330,11 @@ export default function PanelGestion() {
           <div className="bg-surface border border-border rounded-2xl w-full max-w-sm overflow-hidden shadow-xl animate-in zoom-in-95">
             <div className="p-4 border-b border-border flex justify-between items-center">
               <h3 className="font-bold text-lg">Nuevo Territorio</h3>
-              <button onClick={() => setShowNewTerritorioModal(false)} className="text-text-dim hover:text-text-main">âœ•</button>
+              <button onClick={() => setShowNewTerritorioModal(false)} className="text-text-dim hover:text-text-main">✕</button>
             </div>
             <div className="p-4 space-y-4">
               <div>
-                <label className="block text-xs font-medium text-text-dim mb-1">Nombre / NÃºmero del Territorio</label>
+                <label className="block text-xs font-medium text-text-dim mb-1">Nombre / Número del Territorio</label>
                 <input 
                   autoFocus
                   type="text" 
@@ -375,7 +375,7 @@ export default function PanelGestion() {
           <div className="bg-surface border border-border rounded-2xl w-full max-w-sm overflow-hidden shadow-xl animate-in zoom-in-95">
             <div className="p-4 border-b border-border flex justify-between items-center">
               <h3 className="font-bold text-lg">Nuevo Barrio</h3>
-              <button onClick={() => setShowNewBairroModal(false)} className="text-text-dim hover:text-text-main">âœ•</button>
+              <button onClick={() => setShowNewBairroModal(false)} className="text-text-dim hover:text-text-main">✕</button>
             </div>
             <div className="p-4 space-y-4">
               <div>

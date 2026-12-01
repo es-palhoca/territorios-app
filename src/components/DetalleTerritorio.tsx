@@ -295,8 +295,10 @@ export default function DetalleTerritorio({ territorioId, onClose, isManager, as
 
             let remainingDays = 0;
             let targetDate = new Date();
-            if (isNoVisitar && end.status_date) {
-              targetDate = addDays(new Date(end.status_date), 90);
+            const effectiveStatusDate = end.statusDate || end.status_date;
+            const ultimaVisitaConEstado = historial.find((v: Visita) => v.status);
+            if (isNoVisitar && effectiveStatusDate) {
+              targetDate = addDays(new Date(effectiveStatusDate), 90);
               remainingDays = differenceInDays(targetDate, new Date());
             }
 
@@ -333,9 +335,9 @@ export default function DetalleTerritorio({ territorioId, onClose, isManager, as
                           {end.street} <span className="text-primary">{end.number}</span>
                         </h3>
                         <div className="flex items-center gap-2 shrink-0">
-                          {end.status_date && end.status && (
+                          {effectiveStatusDate && end.status && (
                             <span className="text-[10px] text-text-dim bg-bg px-2 py-1 rounded-md border border-border">
-                              {format(new Date(end.status_date), 'dd MMM')}
+                              {format(new Date(effectiveStatusDate), 'dd MMM')}
                             </span>
                           )}
                           {isManager && (
@@ -349,7 +351,7 @@ export default function DetalleTerritorio({ territorioId, onClose, isManager, as
                       {end.observations && (
                         <p className="text-sm text-text-dim mt-1 line-clamp-2">{end.observations}</p>
                       )}
-                      {isNoVisitar && end.status_date && (
+                      {isNoVisitar && effectiveStatusDate && (
                         <div className={`mt-2 text-xs font-bold px-3 py-2 rounded-lg inline-flex items-center gap-1 ${remainingDays > 0 ? 'bg-yellow-500/10 text-yellow-600' : 'bg-whatsapp/10 text-whatsapp'}`}>
                           <AlertCircle size={14} />
                           {remainingDays > 0
@@ -381,16 +383,16 @@ export default function DetalleTerritorio({ territorioId, onClose, isManager, as
                     </div>
                   </div>
 
-                  {/* Última Visita (si está libre para asignar) */}
-                  {!end.status && historial.length > 0 && (
+                  {/* Última Visita (si está libre para hacer nuevamente) */}
+                  {!end.status && ultimaVisitaConEstado && (
                     <div className="mb-3 bg-surface border border-border/50 rounded-lg p-2 text-xs flex justify-between items-center">
                       <div>
                         <span className="text-text-dim">Última vez:</span>{' '}
-                        <span className="font-bold text-text-main">{historial[0].perfiles?.full_name || 'Desconocido'}</span>
-                        <span className="text-text-dim ml-1">({format(new Date(historial[0].visited_at), 'dd/MM/yy')})</span>
+                        <span className="font-bold text-text-main">{ultimaVisitaConEstado.perfiles?.full_name || 'Desconocido'}</span>
+                        <span className="text-text-dim ml-1">({format(new Date(ultimaVisitaConEstado.visited_at), 'dd/MM/yy')})</span>
                       </div>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${historial[0].status === 'HECHO' ? 'bg-whatsapp/20 text-whatsapp' : historial[0].status === 'NO_EN_CASA' ? 'bg-orange-500/20 text-orange-500' : 'bg-error/20 text-error'}`}>
-                        {historial[0].status === 'NO_EXTRANJERO' ? 'NO ES EXTRANJERO' : historial[0].status}
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${ultimaVisitaConEstado.status === 'HECHO' ? 'bg-whatsapp/20 text-whatsapp' : ultimaVisitaConEstado.status === 'NO_EN_CASA' ? 'bg-orange-500/20 text-orange-500' : ultimaVisitaConEstado.status === 'NO_VISITAR' ? 'bg-yellow-500/20 text-yellow-500' : 'bg-error/20 text-error'}`}>
+                        {ultimaVisitaConEstado.status === 'NO_EXTRANJERO' ? 'NO ES EXTRANJERO' : ultimaVisitaConEstado.status === 'NO_EN_CASA' ? 'NO EN CASA' : ultimaVisitaConEstado.status === 'NO_VISITAR' ? 'NO VISITAR' : ultimaVisitaConEstado.status}
                       </span>
                     </div>
                   )}
@@ -446,8 +448,8 @@ export default function DetalleTerritorio({ territorioId, onClose, isManager, as
                             <span className="text-[10px] text-text-dim">{format(new Date(v.visited_at), 'dd/MM/yyyy HH:mm')}</span>
                           </div>
                           {v.status && (
-                            <span className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold mb-1 ${v.status === 'HECHO' ? 'bg-whatsapp/20 text-whatsapp' : v.status === 'NO_EN_CASA' ? 'bg-orange-500/20 text-orange-500' : 'bg-error/20 text-error'}`}>
-                              {v.status === 'NO_EXTRANJERO' ? 'NO ES EXTRANJERO' : v.status}
+                            <span className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-bold mb-1 ${v.status === 'HECHO' ? 'bg-whatsapp/20 text-whatsapp' : v.status === 'NO_EN_CASA' ? 'bg-orange-500/20 text-orange-500' : v.status === 'NO_VISITAR' ? 'bg-yellow-500/20 text-yellow-500' : 'bg-error/20 text-error'}`}>
+                              {v.status === 'NO_EXTRANJERO' ? 'NO ES EXTRANJERO' : v.status === 'NO_EN_CASA' ? 'NO EN CASA' : v.status === 'NO_VISITAR' ? 'NO VISITAR' : v.status}
                             </span>
                           )}
                           {v.notes && <p className="text-text-dim">{v.notes}</p>}
